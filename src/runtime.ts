@@ -50,6 +50,13 @@ interface MountedFeatureRecord {
 	instance: MountedFeature<any>;
 }
 
+interface ReconcilePlan {
+	feature: FeatureDefinition<any>;
+	root: HTMLElement;
+	match: HTMLElement;
+	resources: any;
+}
+
 class RuntimeResourceStore implements ResourceStore {
 	// unknown because each feature owns shape it asks for
 	private values = new Map<ResourceKey, unknown>();
@@ -161,52 +168,51 @@ class ExtensionRuntime {
 	private reconcile(): void {
 		if (!document.body) return;
 		this.ensureObserver();
-
+	
 		const url = new URL(window.location.href);
-		const activeKeys = new Set<string>();
-
+		const plans = new Map<string, ReconcilePlan>();
+	
+		// resolve every target before touching the DOM
 		for (const feature of this.features) {
-			if (!feature.route(url) || feature.enabled?.() === false) {
-				// dispose all live instances for given feature
-				this.disposeFeature(feature.id);
-				continue;
-			}
-
+			if (!feature.route(url) || feature.enabled?.() === false) continue;
+			
 			const resources = feature.getResources(this.resources);
-			// data has not arrived yet
-			// interceptor stores the data & feature will mount later when
-			// another reconciliation is scheduled
-			if (!resources) {
-				continue;
-			}
-
-			const targets = this.findTargets(feature);
-			for (const { key, root, match } of targets) {
-				activeKeys.add(key);
-				const context = { root, match, resources };
-				const mounted = this.mounted.get(key);
-
-				if (!mounted || mounted.root !== root) {
-					// dispose stale references before mounting against current node
-					mounted?.instance.dispose();
-					this.mounted.set(key, {
-						featureId: feature.id,
-						root,
-						instance: feature.mount(context),
-					});
-					continue;
-				}
-
-				mounted.instance.update?.(context);
+			if (!resources) continue;
+	
+			for (const { key, root, match } of this.findTargets(feature)) {
+				plans.set(key, { feature, root, match, resources });
 			}
 		}
-
-		// safety
+	
+		// remove down everything stale before anything mounts
 		for (const [key, mounted] of this.mounted) {
-			if (!mounted.root.isConnected || !activeKeys.has(key)) {
+			const plan = plans.get(key);
+			if (!plan || plan.root !== mounted.root || !mounted.root.isConnected) {
 				mounted.instance.dispose();
 				this.mounted.delete(key);
 			}
+		}
+	
+		// mount and update
+		for (const [key, plan] of plans) {
+			const context: FeatureContext<any> = {
+				root: plan.root,
+				match: plan.match,
+				resources: plan.resources,
+			};
+	
+			const mounted = this.mounted.get(key);
+	
+			if (!mounted) {
+				this.mounted.set(key, {
+					featureId: plan.feature.id,
+					root: plan.root,
+					instance: plan.feature.mount(context),
+				});
+				continue;
+			}
+	
+			mounted.instance.update?.(context);
 		}
 	}
 

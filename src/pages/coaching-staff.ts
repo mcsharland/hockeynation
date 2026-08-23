@@ -1,5 +1,3 @@
-// TODO: Accidentally selecting Interim page - improve selector to make it explicit
-// Also breaks when navigating back from another page via back arrow, then selecting first tab, needs to be properly initialized
 import {
 	extensionRuntime,
 	type FeatureContext,
@@ -40,6 +38,7 @@ const MATCH_SKILL_IDS = ["OFP", "DFP", "BAT", "PP", "PK"];
 const COACHING_STAFF_RESOURCE = "coachingStaff";
 const COACHING_STAFF_FEATURE_ID = "coaching-staff-columns";
 const COACHING_STAFF_MIN_MAX_STORAGE_KEY = "hn-coaching-staff-minmax";
+const COACHING_STAFF_OWNED_SELECTOR = `[data-hn-feature="${COACHING_STAFF_FEATURE_ID}"]`;
 
 interface CoachingStaffResources {
 	coachingStaff: CoachingStaff;
@@ -292,6 +291,7 @@ class CoachStaffVisualizer {
 			columns.forEach((col) => {
 				const th = document.createElement("th");
 				th.className = parentHeader.className || "text-center px-2";
+				th.dataset.hnFeature = COACHING_STAFF_FEATURE_ID;
 				th.dataset.column = `hn-${col.id}`;
 				th.textContent = col.label;
 				insertAfter.after(th);
@@ -309,6 +309,7 @@ class CoachStaffVisualizer {
 				const td = document.createElement("td");
 				td.className =
 					(parentCell as HTMLElement).className || "text-center px-2";
+				td.dataset.hnFeature = COACHING_STAFF_FEATURE_ID;
 				td.dataset.column = `hn-${col.id}`;
 				if (coach) {
 					td.appendChild(this.createRatingSpan(col.getValue(coach)));
@@ -410,7 +411,7 @@ class CoachStaffVisualizer {
 	private removeInjectedColumns(): void {
 		const scope = this.table ?? this.container;
 		scope
-			?.querySelectorAll(`[data-column^="hn-"]`)
+			?.querySelectorAll(COACHING_STAFF_OWNED_SELECTOR)
 			.forEach((node) => node.remove());
 	}
 

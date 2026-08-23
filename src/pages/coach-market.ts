@@ -37,6 +37,9 @@ interface ColumnGroupState {
 const MATCH_SKILL_IDS = ["OFP", "DFP", "BAT", "PP", "PK"];
 const COACH_MARKET_RESOURCE = "coachMarket";
 const COACH_MARKET_FEATURE_ID = "coach-market-columns";
+const COACH_MARKET_OWNED_SELECTOR = `[data-hn-feature="${COACH_MARKET_FEATURE_ID}"]`;
+const COACH_MARKET_MIN_MAX_STORAGE_KEY = "hn-coach-market-minmax";
+const COACH_MARKET_MIN_MAX_CHECKBOX_ID = "hn-coach-market-min-max";
 
 interface CoachMarketResources {
 	marketData: any[];
@@ -353,6 +356,8 @@ class CoachMarketVisualizer {
 	private header: HTMLTableRowElement | null = null;
 	private dataRows: CoachDataRow = {};
 	private tbody: HTMLTableSectionElement | null = null;
+	private lastSignature: string | null = null;
+	private renderedCount = 0;
 
 	private columnState: ColumnGroupState = {
 		overallRating: false,
@@ -366,13 +371,8 @@ class CoachMarketVisualizer {
 		"trainingOvr",
 	];
 
-	private searchButtonListener: (() => void) | null = null;
-	private paginationListeners: Map<HTMLElement, () => void> = new Map();
-	private mutationObserver: MutationObserver | null = null;
-	private observerTimeoutId: number | null = null;
 	private columnToggleButtonListener: (() => void) | null = null;
 	private modalObserver: MutationObserver | null = null;
-	private headerObserver: MutationObserver | null = null;
 	private showMinMax: boolean = false;
 
 	// public updateCoachingStaff(staff: CoachingStaff) {
@@ -389,49 +389,27 @@ class CoachMarketVisualizer {
 	}
 
 	public mount(container: HTMLElement) {
-		this.detach();
 		this.container = container;
-		if (!this.container) return;
-
-		// this.columnState = this.loadColumnState();
 		this.showMinMax = this.loadMinMaxState();
-		this.initializeTableReferences();
-		this.attachHeaderObserver();
-		this.syncColumnStateFromTable();
-		this.attachSearchListener();
-		this.attachPaginationListeners();
 		this.attachColumnToggleListener();
-		this.renderColumns();
+		this.render();
 	}
 
 	public detach() {
-		if (!this.container) return;
-
-		// remove injected columns
-		this.container
-			.querySelectorAll(`[data-column^="hn-"]`)
-			.forEach((node) => node.remove());
-
-		this.detachSearchListener();
-		this.detachPaginationListeners();
 		this.detachColumnToggleListener();
-
-		if (this.headerObserver) {
-			this.headerObserver.disconnect();
-			this.headerObserver = null;
-		}
 
 		if (this.modalObserver) {
 			this.modalObserver.disconnect();
 			this.modalObserver = null;
 		}
 
-		this.disconnectObserver();
+		this.clearColumns();
 
 		this.container = null;
 		this.header = null;
-		this.dataRows = {};
 		this.tbody = null;
+		this.dataRows = {};
+		this.lastSignature = null;
 	}
 
 	// public setColumnState(group: keyof ColumnGroupState, visible: boolean) {
@@ -449,22 +427,6 @@ class CoachMarketVisualizer {
 	private getTableContainer(): HTMLElement | null {
 		if (!this.container) return null;
 		return this.container.querySelector(`div:has(> table)`);
-	}
-
-	private getPaginationContainer(): HTMLElement | null {
-		if (!this.container) return null;
-		return this.container.querySelector(`div:has(> ul) ul`);
-	}
-
-	private getSearchButton(): HTMLButtonElement | null {
-		if (!this.container) return null;
-		const buttons =
-			this.container.querySelectorAll<HTMLButtonElement>("button");
-		return (
-			Array.from(buttons).find(
-				(btn) => btn.textContent?.trim().toLowerCase() === "search",
-			) ?? null
-		);
 	}
 
 	private initializeTableReferences() {
@@ -492,106 +454,81 @@ class CoachMarketVisualizer {
 		});
 	}
 
-	private attachSearchListener(): void {
-		const searchButton = this.getSearchButton();
-		if (!searchButton) return;
-
-		this.searchButtonListener = () => {
-			this.onTableUpdateTrigger();
-		};
-
-		searchButton.addEventListener("click", this.searchButtonListener);
-	}
-
-	private detachSearchListener(): void {
-		if (!this.searchButtonListener) return;
-
-		const searchButton = this.getSearchButton();
-		if (searchButton) {
-			searchButton.removeEventListener("click", this.searchButtonListener);
-		}
-		this.searchButtonListener = null;
-	}
-
-	private attachPaginationListeners(): void {
-		if (!this.container) return;
-
-		this.detachPaginationListeners();
-
-		const paginationContainer = this.getPaginationContainer();
-		const pageLinks =
-			paginationContainer?.querySelectorAll<HTMLAnchorElement>(
-				`li a:not(.disabled)`,
-			) ?? [];
-
-		pageLinks.forEach((el) => {
-			const listener = () => {
-				this.onTableUpdateTrigger();
-			};
-			el.addEventListener("click", listener);
-			this.paginationListeners.set(el, listener);
-		});
-	}
-
-	private detachPaginationListeners(): void {
-		this.paginationListeners.forEach((listener, el) => {
-			el.removeEventListener("click", listener);
-		});
-		this.paginationListeners.clear();
-	}
-
-	private onTableUpdateTrigger(): void {
-		if (this.observerTimeoutId) {
-			clearTimeout(this.observerTimeoutId);
-			this.observerTimeoutId = null;
-		}
-
-		if (!this.mutationObserver && this.container) {
-			this.mutationObserver = new MutationObserver((mutations) => {
-				if (!this.container?.isConnected) {
-					this.detach();
-					return;
-				}
-				const hasTableChanges = mutations.some(
-					(m) =>
-						m.addedNodes.length > 0 &&
-						Array.from(m.addedNodes).some(
-							(node) =>
-								node.nodeType === Node.ELEMENT_NODE &&
-								((node as Element).tagName === "TR" ||
-									(node as Element).tagName === "TABLE" ||
-									(node as Element).querySelector("tr") ||
-									(node as Element).querySelector("table")),
-						),
-				);
-
-				if (hasTableChanges) {
-					this.onTableUpdated();
-				}
-			});
-
-			this.mutationObserver.observe(this.container, {
-				childList: true,
-				subtree: true,
-			});
-		}
-
-		this.observerTimeoutId = window.setTimeout(() => {
-			this.onTableUpdated();
-		}, 3000);
-	}
-
-	private onTableUpdated(): void {
-		console.log(
-			"[coach-market] onTableUpdated, container connected:",
-			this.container?.isConnected,
-			"URL:",
-			window.location.href,
-		);
+	public render(): void {
+		if (!this.container?.isConnected) return;
+	
 		this.initializeTableReferences();
 		this.syncColumnStateFromTable();
-		this.renderColumns();
-		this.attachPaginationListeners();
+	
+		if (!this.header || !this.tbody) {
+			this.clearColumns();
+			this.lastSignature = null;
+			return;
+		}
+	
+		if (!this.showMinMax || !isViewSettingEnabled("coachMarket")) {
+			if (this.lastSignature === "hidden" && !this.hasColumns()) return;
+	
+			this.clearColumns();
+			this.lastSignature = "hidden";
+			return;
+		}
+	
+		const signature = this.getSignature();
+		if (this.lastSignature === signature && this.hasCompleteColumns()) return;
+	
+		this.clearColumns();
+		for (const group of this.columnGroupOrder) {
+			if (this.columnState[group]) {
+				this.renderColumnGroup(group);
+			}
+		}
+		this.lastSignature = signature;
+		this.renderedCount =
+			this.container.querySelectorAll(COACH_MARKET_OWNED_SELECTOR).length;
+	}
+
+	private clearColumns(): void {
+		this.container
+			?.querySelectorAll(COACH_MARKET_OWNED_SELECTOR)
+			.forEach((node) => node.remove());
+		this.renderedCount = 0;
+	}
+	
+	private hasColumns(): boolean {
+		return !!this.container?.querySelector(COACH_MARKET_OWNED_SELECTOR);
+	}
+	
+	private hasCompleteColumns(): boolean {
+		if (!this.container || this.renderedCount === 0) return false;
+		return (
+			this.container.querySelectorAll(COACH_MARKET_OWNED_SELECTOR).length ===
+			this.renderedCount
+		);
+	}
+	
+	private getSignature(): string {
+		const activeGroups = this.columnGroupOrder
+			.filter((group) => this.columnState[group])
+			.join(",");
+	
+		const rows = Object.keys(this.dataRows)
+			.map((coachId) => {
+				const coach = this.marketCoaches.get(coachId);
+				if (!coach) return `${coachId}:-`;
+				return [
+					coachId,
+					coach.getMinOvr(),
+					coach.getMaxOvr(),
+					coach.getMinMatchOvr(),
+					coach.getMaxMatchOvr(),
+					coach.getMinTrainingOvr(),
+					coach.getMaxTrainingOvr(),
+				].join(":");
+			})
+			.join("|");
+	
+		return `${activeGroups}::${rows}`;
 	}
 
 	private getColumnToggleButton(): HTMLButtonElement | null {
@@ -709,7 +646,8 @@ class CoachMarketVisualizer {
 	}
 
 	private updateCheckboxVisual(input: HTMLInputElement): void {
-		const label = document.querySelector(`label[for="${input.id}"]`);
+	    const modal = input.closest(".card-modal") ?? document;
+		const label = modal.querySelector(`label[for="${input.id}"]`);
 		const svg = label?.querySelector("svg");
 		if (!svg) return;
 
@@ -733,22 +671,26 @@ class CoachMarketVisualizer {
 	}
 
 	private injectModalCheckboxes(modal: HTMLElement): void {
+	    if (modal.querySelector(`#${COACH_MARKET_MIN_MAX_CHECKBOX_ID}`)) return;
+					
 		const ovrLabel = modal.querySelector('label[for="OVR"]');
 		if (!ovrLabel) return;
 
-		// create  Min/Max checkbox
+		// create Min/Max checkbox
 		const minMaxElement = this.createCheckboxElement(
-			"hn-min-max",
+		    COACH_MARKET_MIN_MAX_CHECKBOX_ID,
 			"Min/Max",
 			this.showMinMax,
 		);
 
 		ovrLabel.after(minMaxElement);
 
-		const minMaxInput = modal.querySelector<HTMLInputElement>("#hn-min-max");
+		const minMaxInput = modal.querySelector<HTMLInputElement>(
+			`#${COACH_MARKET_MIN_MAX_CHECKBOX_ID}`,
+		);
 
 		modal
-			.querySelector('label[for="hn-min-max"]')
+			.querySelector(`label[for="${COACH_MARKET_MIN_MAX_CHECKBOX_ID}"]`)
 			?.addEventListener("click", (e) => {
 				e.preventDefault();
 				if (minMaxInput) {
@@ -767,7 +709,8 @@ class CoachMarketVisualizer {
 				if (minMaxInput) {
 					this.showMinMax = minMaxInput.checked;
 					this.saveMinMaxState();
-					this.renderColumns();
+					this.lastSignature = null;
+					window.setTimeout(() => this.render(), 0);
 				}
 			});
 		}
@@ -785,35 +728,6 @@ class CoachMarketVisualizer {
 					}
 				}, 0);
 			});
-		}
-	}
-
-	private disconnectObserver(): void {
-		if (this.mutationObserver) {
-			this.mutationObserver.disconnect();
-			this.mutationObserver = null;
-		}
-		if (this.observerTimeoutId) {
-			clearTimeout(this.observerTimeoutId);
-			this.observerTimeoutId = null;
-		}
-	}
-
-	private renderColumns() {
-		if (!this.container || !this.header) return;
-
-		// remove previously injected columns
-		this.container
-			.querySelectorAll(`[data-column^="hn-"]`)
-			.forEach((node) => node.remove());
-
-		if (!this.showMinMax || !isViewSettingEnabled("coachMarket")) return;
-
-		// render groups in consistent order, appending to end
-		for (const group of this.columnGroupOrder) {
-			if (this.columnState[group]) {
-				this.renderColumnGroup(group);
-			}
 		}
 	}
 
@@ -842,6 +756,7 @@ class CoachMarketVisualizer {
 		columns.forEach((col) => {
 			const th = document.createElement("th");
 			th.className = parentHeader.className || "text-center px-2";
+			th.dataset.hnFeature = COACH_MARKET_FEATURE_ID;
 			th.dataset.column = `hn-${col.id}`;
 			th.textContent = col.label;
 			insertAfter.after(th);
@@ -860,6 +775,7 @@ class CoachMarketVisualizer {
 				const td = document.createElement("td");
 				td.className =
 					(parentCell as HTMLElement).className || "text-center px-2";
+				td.dataset.hnFeature = COACH_MARKET_FEATURE_ID;
 				td.dataset.column = `hn-${col.id}`;
 
 				if (coach) {
@@ -939,11 +855,11 @@ class CoachMarketVisualizer {
 	}
 
 	private loadMinMaxState(): boolean {
-		return localStorage.getItem("hn-coach-market-minmax") === "true";
+		return localStorage.getItem(COACH_MARKET_MIN_MAX_STORAGE_KEY) === "true";
 	}
 
 	private saveMinMaxState(): void {
-		localStorage.setItem("hn-coach-market-minmax", String(this.showMinMax));
+		localStorage.setItem(COACH_MARKET_MIN_MAX_STORAGE_KEY, String(this.showMinMax));
 	}
 
 	private syncColumnStateFromTable(): void {
@@ -951,7 +867,6 @@ class CoachMarketVisualizer {
 
 		// check if columns exist in header
 		const hasOvr =
-			this.header.querySelector('th:not([data-column^="hn-"])') !== null &&
 			Array.from(this.header.querySelectorAll("th")).some(
 				(th) => th.textContent?.trim() === "OVR",
 			);
@@ -967,51 +882,6 @@ class CoachMarketVisualizer {
 		this.columnState.trainingOvr = hasDrl;
 	}
 
-	private attachHeaderObserver(): void {
-		if (!this.header) return;
-
-		this.headerObserver = new MutationObserver((mutations) => {
-			mutations.forEach((mutation) => {
-				if (mutation.type === "childList") {
-					const shouldUpdate =
-						Array.from(mutation.addedNodes).some(
-							(node) =>
-								node instanceof HTMLTableCellElement &&
-								node.tagName === "TH" &&
-								["OVR", "MATCH", "DRL"].includes(
-									node.textContent?.trim() ?? "",
-								),
-						) ||
-						Array.from(mutation.removedNodes).some(
-							(node) =>
-								node instanceof HTMLTableCellElement &&
-								node.tagName === "TH" &&
-								["OVR", "MATCH", "DRL"].includes(
-									node.textContent?.trim() ?? "",
-								),
-						);
-
-					if (shouldUpdate) {
-						this.syncColumnStateFromTable();
-						this.renderColumns();
-					}
-				}
-			});
-		});
-
-		this.headerObserver.observe(this.header, {
-			childList: true,
-		});
-	}
-
-	public onDataReceived(): void {
-		if (!this.container) return;
-		this.onTableUpdateTrigger();
-	}
-
-	public refreshDisplay(): void {
-		this.renderColumns();
-	}
 }
 
 class CoachMarketFeatureInstance
@@ -1026,16 +896,16 @@ class CoachMarketFeatureInstance
 		this.visualizer.updateMarketCoaches(this.marketData);
 		this.visualizer.mount(context.root);
 		this.unsubscribeViewSettings = onViewSettingsChanged(() => {
-			this.visualizer.refreshDisplay();
+			this.visualizer.render();
 		});
 	}
 
 	public update(context: FeatureContext<CoachMarketResources>): void {
-		if (context.resources.marketData === this.marketData) return;
-
+		if (context.resources.marketData !== this.marketData) {
 		this.marketData = context.resources.marketData;
 		this.visualizer.updateMarketCoaches(this.marketData);
-		this.visualizer.onDataReceived();
+		}
+		this.visualizer.render();
 	}
 
 	public dispose(): void {
