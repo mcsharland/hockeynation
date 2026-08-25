@@ -1,4 +1,3 @@
-// import { playerTooltipCache } from "../features/player-tooltip-cache";
 import type { PlayerInfoVisibility } from "../player-data";
 import {
 	extensionRuntime,
@@ -12,7 +11,6 @@ import { Roster } from "./roster";
 
 interface DraftRankingResources {
 	draftRanking: Roster;
-	picks: number[];
 }
 
 interface DraftCards {
@@ -20,7 +18,6 @@ interface DraftCards {
 }
 
 const DRAFT_RANKING_RESOURCE = "draftRanking";
-const DRAFT_RANKING_PICKS_RESOURCE = "draftRankingPicks";
 const DRAFT_RANKING_FEATURE_ID = "draft-ranking-min-max-columns";
 const OWNED_SELECTOR = `[data-hn-feature="${DRAFT_RANKING_FEATURE_ID}"]`;
 
@@ -41,7 +38,6 @@ class DraftRankingMount implements MountedFeature<DraftRankingResources> {
 	private readonly visualizer = new DraftRankingVisualizer();
 	private root: HTMLElement | null = null;
 	private ranking: Roster | null = null;
-	private picks: number[] | null = null;
 
 	constructor(context: FeatureContext<DraftRankingResources>) {
 		this.update(context);
@@ -50,13 +46,8 @@ class DraftRankingMount implements MountedFeature<DraftRankingResources> {
 	public update(context: FeatureContext<DraftRankingResources>): void {
 		const rootChanged = this.root !== context.root;
 		const rankingChanged = this.ranking !== context.resources.draftRanking;
-		const picksChanged = this.picks !== context.resources.picks;
 
 		this.root = context.root;
-
-		if (picksChanged) {
-			this.picks = context.resources.picks;
-		}
 
 		if (rankingChanged) {
 			this.ranking = context.resources.draftRanking;
@@ -77,7 +68,6 @@ class DraftRankingMount implements MountedFeature<DraftRankingResources> {
 		}
 		this.root = null;
 		this.ranking = null;
-		this.picks = null;
 	}
 }
 
@@ -89,8 +79,6 @@ class DraftRankingVisualizer {
 	private tableHR: HTMLTableRowElement | null = null;
 	private tbody: HTMLTableElement | null = null;
 
-	private dragStartListener: ((event: DragEvent) => void) | null = null;
-	private dragEndListener: ((event: DragEvent) => void) | null = null;
 	private rowMutationObserver: MutationObserver | null = null;
 
 	public attach(el: HTMLElement) {
@@ -109,15 +97,6 @@ class DraftRankingVisualizer {
 
 	public detach() {
 		if (!this.parent) return;
-
-		if (this.tbody) {
-			if (this.dragStartListener) {
-				this.tbody.removeEventListener("dragstart", this.dragStartListener);
-			}
-			if (this.dragEndListener) {
-				this.tbody.removeEventListener("dragend", this.dragEndListener);
-			}
-		}
 
 		if (this.rowMutationObserver) this.rowMutationObserver.disconnect();
 
@@ -201,7 +180,7 @@ class DraftRankingVisualizer {
 
 	private removeColumns() {
 		if (!this.parent) return;
-		for (const node of this.parent.querySelectorAll("[data-column]")) {
+		for (const node of this.parent.querySelectorAll(OWNED_SELECTOR)) {
 			node.remove();
 		}
 	}
@@ -262,7 +241,9 @@ class DraftRankingVisualizer {
 		header.dataset.hnFeature = DRAFT_RANKING_FEATURE_ID;
 		header.dataset.column = `${text.toLowerCase()}-ovr`;
 
-		header.innerHTML = `<span>${text}</span>`;
+		const span = document.createElement("span");
+		span.textContent = text;
+		header.replaceChildren(span);
 		return header;
 	}
 
@@ -306,20 +287,12 @@ function getDraftRankingResources(
 
 	return {
 		draftRanking,
-		picks: resources.get<number[]>(DRAFT_RANKING_PICKS_RESOURCE) ?? [],
 	};
 }
 
 export function handleDraftRankingData(data: any) {
-	// disabled on this page as it lacks experience information
-	// playerTooltipCache.ingestPlayers(data);
 	extensionRuntime.setResource(
 		DRAFT_RANKING_RESOURCE,
 		new Roster({ players: data }),
 	);
-}
-
-export function handleDraftPickData(data: any) {
-	const picks = data.map((pick: any) => pick.rank);
-	extensionRuntime.setResource(DRAFT_RANKING_PICKS_RESOURCE, picks);
 }

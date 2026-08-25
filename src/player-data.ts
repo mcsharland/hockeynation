@@ -81,10 +81,6 @@ export function getPlayerInfoVisibility(
 	return "full";
 }
 
-export function getPlayerFullName(player: Pick<ApiPlayer, "firstname" | "lastname">) {
-	return `${player.firstname} ${player.lastname}`;
-}
-
 function getSkillStrength(
 	skillId: string,
 	talents?: ApiPlayerTalents,

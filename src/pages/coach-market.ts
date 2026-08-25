@@ -350,7 +350,6 @@ export class Coach {
 
 class CoachMarketVisualizer {
 	private container: HTMLElement | null = null;
-	// private coachingStaff: CoachingStaff | null = null;
 	private marketCoaches: Map<string, Coach> = new Map();
 
 	private header: HTMLTableRowElement | null = null;
@@ -374,10 +373,6 @@ class CoachMarketVisualizer {
 	private columnToggleButtonListener: (() => void) | null = null;
 	private modalObserver: MutationObserver | null = null;
 	private showMinMax: boolean = false;
-
-	// public updateCoachingStaff(staff: CoachingStaff) {
-	//     this.coachingStaff = staff;
-	// }
 
 	public updateMarketCoaches(data: any[]) {
 		this.marketCoaches.clear();
@@ -571,7 +566,7 @@ class CoachMarketVisualizer {
 			this.modalObserver.disconnect();
 		}
 
-		this.modalObserver = new MutationObserver((mutations) => {
+		this.modalObserver = new MutationObserver(() => {
 			const modal = document.querySelector(".card-modal");
 			if (modal) {
 				this.modalObserver?.disconnect();

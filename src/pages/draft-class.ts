@@ -1,4 +1,3 @@
-// import { playerTooltipCache } from "../features/player-tooltip-cache";
 import type { PlayerInfoVisibility } from "../player-data";
 import {
 	extensionRuntime,
@@ -196,7 +195,5 @@ function createRatingSpan(
 
 export function handleDraftClassData(data: any) {
 	const rosterData = { ...data, players: data.draftees };
-	// disabled on this page as it lacks experience information
-	// playerTooltipCache.ingestPlayers(rosterData.players);
 	extensionRuntime.setResource(DRAFT_CLASS_RESOURCE, new Roster(rosterData));
 }

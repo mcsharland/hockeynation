@@ -253,14 +253,6 @@ class ExtensionRuntime {
 		return id;
 	}
 
-	private disposeFeature(featureId: string): void {
-		for (const [key, mounted] of this.mounted) {
-			if (mounted.featureId === featureId) {
-				mounted.instance.dispose();
-				this.mounted.delete(key);
-			}
-		}
-	}
 }
 
 export const extensionRuntime = new ExtensionRuntime();

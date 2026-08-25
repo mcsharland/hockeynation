@@ -2,10 +2,7 @@ import { initNavigationHandler } from "./navigation-handler";
 import { handleCoachMarketData } from "./pages/coach-market";
 import { handleCoachingStaffData } from "./pages/coaching-staff";
 import { handleDraftClassData } from "./pages/draft-class";
-import {
-	handleDraftPickData,
-	handleDraftRankingData,
-} from "./pages/draft-ranking";
+import { handleDraftRankingData } from "./pages/draft-ranking";
 import { handleFreeAgentCenterData } from "./pages/free-agent-center";
 import { handleRosterData } from "./pages/roster";
 import { handleTradeCenterData } from "./pages/trade-center";
@@ -37,12 +34,6 @@ import { handleUserData, User } from "./user";
 			pattern: /\/api\/draft\/[^/]+\/rankings/,
 			handler: (data: any) => {
 				handleDraftRankingData(data.data);
-			},
-		},
-		draftPicks: {
-			pattern: /\/api\/draft\/[^/]+\/picks/,
-			handler: (data: any) => {
-				handleDraftPickData(data.data);
 			},
 		},
 		coachingStaff: {
@@ -89,7 +80,6 @@ import { handleUserData, User } from "./user";
 		}
 
 		send(...args: any[]) {
-			const url = this.interceptedUrl ?? "";
 			const handler: Function | null = findHandler(this.interceptedUrl ?? "");
 			if (handler) {
 				const originalOnReadyState = this.onreadystatechange;
