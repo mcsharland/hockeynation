@@ -750,7 +750,7 @@ class CoachMarketVisualizer {
 		let insertAfter = parentHeader;
 		columns.forEach((col) => {
 			const th = document.createElement("th");
-			th.className = parentHeader.className || "text-center px-2";
+			th.className = "py-2 px-4 w-1";
 			th.dataset.hnFeature = COACH_MARKET_FEATURE_ID;
 			th.dataset.column = `hn-${col.id}`;
 			th.textContent = col.label;
